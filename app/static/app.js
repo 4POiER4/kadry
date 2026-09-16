@@ -202,6 +202,7 @@ function renderRows() {
       `<td class="num">${esc(r.t_in)}</td>` +
       `<td class="num">${esc(r.t_out)}</td>` +
       `<td class="num">${esc(r.can_leave)}</td>` +
+      `<td class="num">${esc(r.actual_presence)}</td>` +
       `<td class="num">${esc(r.net)}</td>` +
       `<td class="num">${esc(r.delta)}</td>` +
       `<td class="reason">${esc(r.reason)}</td>`;

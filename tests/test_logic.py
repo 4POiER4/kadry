@@ -21,8 +21,8 @@ FRI_HEADER = [
 TITLE = ["Время прихода, ухода, присутствия за период с 01 сен, 2026 по 01 сен, 2026"]
 
 
-def row(tab, name, tin, tout):
-    return [tab, name, "Группа № 1", "Инженер", tin, tout, "", ""]
+def row(tab, name, tin, tout, actual=""):
+    return [tab, name, "Группа № 1", "Инженер", tin, tout, actual, ""]
 
 
 passed = failed = 0
@@ -79,6 +79,30 @@ check("003 delta", r003["delta"], "-0:32")
 r004 = next(r for r in res["rows"] if r["tab"] == "004")
 check("004 reason has late", "Поздний приход" in r004["reason"], True)
 check("004 can_leave от факта (9:15+9:02)", r004["can_leave"], "18:17")
+
+print("\nФактическое присутствие из столбца G:")
+actual_rows = [
+    TITLE, [], HEADER,
+    row("301", "Интервал достаточный, фактическое присутствие меньше нормы",
+        dt.time(7, 49), dt.time(17, 49), "06:52"),
+    row("302", "Фактическое присутствие ровно по зачётной норме",
+        dt.time(8, 0), dt.time(17, 10), "08:17"),
+    row("303", "Явное нулевое присутствие при наличии отметок",
+        dt.time(8, 0), dt.time(17, 10), "00:00"),
+    row("304", "Некорректное фактическое присутствие",
+        dt.time(8, 0), dt.time(17, 10), "ошибка"),
+]
+ares = analyze(actual_rows, "week")
+arst = {r["tab"]: r for r in ares["rows"]}
+check("301 actual presence displayed", arst["301"]["actual_presence"], "6:52")
+check("301 red by actual presence", arst["301"]["status"], "red")
+check("301 actual deficit reason", "Фактическое присутствие" in arst["301"]["reason"], True)
+check("301 net still uses interval minus lunch", arst["301"]["net"], "9:15")
+check("301 interval delta remains positive", arst["301"]["delta"], "+0:58")
+check("302 green", arst["302"]["status"], "green")
+check("303 zero actual presence displayed", arst["303"]["actual_presence"], "0:00")
+check("303 red by zero actual presence", arst["303"]["status"], "red")
+check("304 invalid actual presence is red", arst["304"]["status"], "red")
 
 print("\nУтренний файл за сегодня: пришёл, выхода ещё нет -> «на работе» (или «нарушение», если поздно):")
 today = dt.date.today()

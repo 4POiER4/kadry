@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Контроль присутствия сотрудников</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=20260916-2">
 </head>
 <body>
   <header class="topbar">
@@ -30,7 +30,8 @@
       <h2>1. Загрузите выгрузку из проходной</h2>
       <p class="muted">
         Форматы: .xlsx, .xls, .csv. Время прихода и ухода берётся из столбцов
-        <b>E (Вход)</b> и <b>F (Выход)</b>. После обработки файл сразу становится
+        <b>E (Вход)</b> и <b>F (Выход)</b>, фактическое присутствие — из
+        <b>G (Присутствие)</b>. После обработки файл сразу становится
         доступен сотрудникам на странице «Во сколько мне уйти».
       </p>
 
@@ -90,6 +91,7 @@
                 <th data-k="t_in">Вход</th>
                 <th data-k="t_out">Выход</th>
                 <th data-k="can_leave_min">Уйти не раньше</th>
+                <th data-k="actual_presence_min">Факт. присутствие (G)</th>
                 <th data-k="net_min">Зачёт (−обед)</th>
                 <th data-k="delta_min">Отклонение</th>
                 <th data-k="reason">Комментарий</th>
@@ -103,6 +105,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20260916-2"></script>
 </body>
 </html>

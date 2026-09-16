@@ -98,11 +98,20 @@ def find_layout(rows: list[list[Any]]) -> tuple[int | None, dict[str, int]]:
 
         cols.setdefault("t_in", 4)   # столбец E
         cols.setdefault("t_out", 5)  # столбец F
+        cols.setdefault("pres", 6)   # столбец G — фактическое присутствие
         cols.setdefault("name", 1)
         return idx, cols
 
-    # Заголовки не нашли — работаем по позициям A..F
-    return None, {"tab": 0, "name": 1, "dep": 2, "pos": 3, "t_in": 4, "t_out": 5}
+    # Заголовки не нашли — работаем по позициям A..G
+    return None, {
+        "tab": 0,
+        "name": 1,
+        "dep": 2,
+        "pos": 3,
+        "t_in": 4,
+        "t_out": 5,
+        "pres": 6,
+    }
 
 
 # --------------------------------------------------------------------------- #

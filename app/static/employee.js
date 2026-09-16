@@ -99,6 +99,7 @@ function render(matches, truncated) {
     chip.classList.add(st.cls);
 
     node.querySelector(".rc-in").textContent = m.t_in || "—";
+    node.querySelector(".rc-presence").textContent = m.actual_presence || "—";
 
     const outCell = node.querySelector(".rc-leave");
     const outVal = node.querySelector(".rc-out");

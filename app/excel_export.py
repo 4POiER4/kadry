@@ -29,7 +29,7 @@ STATUS_TEXT = {
 
 HEADERS = [
     "Таб. №", "Сотрудник",
-    "Вход", "Выход", "Уйти не раньше", "Обед", "Зачёт (−обед)",
+    "Вход", "Выход", "Уйти не раньше", "Факт. присутствие (G)", "Обед", "Зачёт (−обед)",
     "Норма (зачёт)", "Отклонение", "Статус", "Причина",
 ]
 
@@ -80,6 +80,7 @@ def build_xlsx(payload: dict[str, Any]) -> bytes:
             r.get("t_in", ""),
             r.get("t_out", ""),
             r.get("can_leave", ""),
+            r.get("actual_presence", ""),
             meta.get("lunch", "") if countable else "",
             r.get("net", ""),
             meta.get("required_net", "") if countable else "",
@@ -97,13 +98,13 @@ def build_xlsx(payload: dict[str, Any]) -> bytes:
             if font:
                 cellobj.font = font
 
-    widths = [10, 34, 8, 8, 13, 8, 13, 13, 12, 13, 46]
+    widths = [10, 34, 8, 8, 13, 20, 8, 13, 13, 12, 13, 46]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
     ws.freeze_panes = f"A{header_row + 1}"
     ws.auto_filter.ref = f"A{header_row}:{get_column_letter(len(HEADERS))}{ws.max_row}"
-    for c in (3, 4, 5, 6, 7, 8, 9):
+    for c in (3, 4, 5, 6, 7, 8, 9, 10):
         for row_i in range(header_row + 1, ws.max_row + 1):
             ws.cell(row=row_i, column=c).alignment = Alignment(horizontal="center")
 

@@ -34,6 +34,21 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.middleware("http")
+async def prevent_stale_ui(request: Request, call_next):
+    """Не позволяем браузеру смешивать HTML и JS от разных версий приложения."""
+    response = await call_next(request)
+    if request.url.path.startswith(("/static/", "/api/")) or request.url.path in {
+        "/",
+        "/hr",
+        "/login",
+    }:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
+
 def _user(request: Request) -> str | None:
     return request.session.get("user")
 
@@ -197,6 +212,7 @@ def api_lookup(q: str = ""):
                     "t_in": r.get("t_in", ""),
                     "t_out": r.get("t_out", ""),
                     "can_leave": r.get("can_leave", ""),
+                    "actual_presence": r.get("actual_presence", ""),
                     "status": r.get("status", ""),
                     "reason": r.get("reason", ""),
                     "late": r.get("late", False),

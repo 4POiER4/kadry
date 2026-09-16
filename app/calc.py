@@ -120,8 +120,11 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
 
         in_cell = cell(row, cols.get("t_in"))
         out_cell = cell(row, cols.get("t_out"))
+        actual_cell = cell(row, cols.get("pres"))
         in_raw = to_minutes(in_cell)
         out_raw = to_minutes(out_cell)
+        actual_raw = to_minutes(actual_cell)
+        actual_invalid = actual_raw is None and bool(str(actual_cell or "").strip())
 
         # Фолбэк без заголовков: строка с текстом вместо времени — это шапка, пропускаем
         if header_idx is None and in_raw is None and out_raw is None:
@@ -129,6 +132,9 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
                 continue
         in_m = _clean(in_raw)
         out_m = _clean(out_raw)
+        # В отличие от входа/выхода, явное 00:00 в G сохраняем: при наличии
+        # отметок это важное расхождение, а не отсутствующее значение.
+        actual_m = actual_raw
 
         late = in_m is not None and in_m > settings.arrival_end
         can_leave_min = _can_leave(in_m, required_presence) if in_m is not None else None
@@ -144,6 +150,8 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
             "t_out_min": out_m,
             "can_leave_min": can_leave_min,
             "can_leave": fmt(can_leave_min),
+            "actual_presence_min": actual_m,
+            "actual_presence": fmt(actual_m),
             "presence_min": None,
             "presence": "",
             "net_min": None,
@@ -155,8 +163,20 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
             "reason": "",
         }
 
-        if in_m is None and out_m is None:
+        if actual_invalid:
+            rec["status"] = STATUS_RED
+            rec["reason"] = "Некорректное фактическое присутствие в столбце G"
+            out_rows.append(rec)
+            continue
+
+        if in_m is None and out_m is None and actual_m in (None, 0):
             rec["reason"] = "Нет отметок (отсутствие / отпуск / больничный)"
+            out_rows.append(rec)
+            continue
+
+        if in_m is None and out_m is None:
+            rec["status"] = STATUS_RED
+            rec["reason"] = "Есть фактическое присутствие, но нет отметок входа и выхода"
             out_rows.append(rec)
             continue
 
@@ -186,9 +206,13 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
             out_rows.append(rec)
             continue
 
-        presence = out_m - in_m
+        interval_presence = out_m - in_m
+        # Интервал вход→выход включает установленный обед. G уже содержит
+        # фактическое нахождение по данным проходной, поэтому обед из G повторно
+        # не вычитаем и сравниваем его с зачётной нормой ниже.
+        presence = interval_presence
         net = presence - lunch
-        enough = presence >= required_presence
+        interval_enough = interval_presence >= required_presence
 
         rec.update(
             presence_min=presence,
@@ -203,8 +227,12 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         reasons: list[str] = []
         if late:
             reasons.append(f"Поздний приход ({fmt(in_m)} позже {fmt(settings.arrival_end)})")
-        if not enough:
-            reasons.append(f"Недоработка {fmt(required_presence - presence)}")
+        if not interval_enough:
+            reasons.append(f"Недоработка по входу/выходу {fmt(required_presence - interval_presence)}")
+        if actual_m is not None and actual_m < required_net:
+            reasons.append(
+                f"Фактическое присутствие меньше зачётной нормы на {fmt(required_net - actual_m)}"
+            )
 
         if reasons:
             rec["status"] = STATUS_RED
