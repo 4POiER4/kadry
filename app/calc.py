@@ -12,6 +12,7 @@ STATUS_GREEN = "green"
 STATUS_RED = "red"
 STATUS_NODATA = "nodata"
 STATUS_ONWORK = "onwork"
+EARLY_ARRIVAL_REDUCTION_MIN = 1
 
 
 def to_minutes(v: Any) -> int | None:
@@ -137,7 +138,12 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         actual_m = actual_raw
 
         late = in_m is not None and in_m > settings.arrival_end
-        can_leave_min = _can_leave(in_m, required_presence) if in_m is not None else None
+        early = in_m is not None and in_m < settings.arrival_start
+        row_required_presence = required_presence - (EARLY_ARRIVAL_REDUCTION_MIN if early else 0)
+        row_required_net = row_required_presence - lunch
+        can_leave_min = (
+            _can_leave(in_m, row_required_presence) if in_m is not None else None
+        )
 
         rec: dict[str, Any] = {
             "tab": tab_s,
@@ -152,6 +158,11 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
             "can_leave": fmt(can_leave_min),
             "actual_presence_min": actual_m,
             "actual_presence": fmt(actual_m),
+            "required_presence_min": row_required_presence,
+            "required_presence": fmt(row_required_presence),
+            "required_net_min": row_required_net,
+            "required_net": fmt(row_required_net),
+            "early": early,
             "presence_min": None,
             "presence": "",
             "net_min": None,
@@ -212,15 +223,15 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         # не вычитаем и сравниваем его с зачётной нормой ниже.
         presence = interval_presence
         net = presence - lunch
-        interval_enough = interval_presence >= required_presence
+        interval_enough = interval_presence >= row_required_presence
 
         rec.update(
             presence_min=presence,
             presence=fmt(presence),
             net_min=net,
             net=fmt(net),
-            delta_min=net - required_net,
-            delta=fmt_delta(net - required_net),
+            delta_min=net - row_required_net,
+            delta=fmt_delta(net - row_required_net),
             late=late,
         )
 
@@ -228,10 +239,13 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         if late:
             reasons.append(f"Поздний приход ({fmt(in_m)} позже {fmt(settings.arrival_end)})")
         if not interval_enough:
-            reasons.append(f"Недоработка по входу/выходу {fmt(required_presence - interval_presence)}")
-        if actual_m is not None and actual_m < required_net:
             reasons.append(
-                f"Фактическое присутствие меньше зачётной нормы на {fmt(required_net - actual_m)}"
+                f"Недоработка по входу/выходу {fmt(row_required_presence - interval_presence)}"
+            )
+        if actual_m is not None and actual_m < row_required_net:
+            reasons.append(
+                "Фактическое присутствие меньше зачётной нормы на "
+                f"{fmt(row_required_net - actual_m)}"
             )
 
         if reasons:
@@ -240,8 +254,11 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         else:
             rec["status"] = STATUS_GREEN
             rec["reason"] = "Норма"
-            if in_m < settings.arrival_start:
-                rec["reason"] = f"Норма (ранний приход {fmt(settings.arrival_start - in_m)})"
+            if early:
+                rec["reason"] = (
+                    f"Норма {fmt(row_required_net)} "
+                    f"(ранний приход {fmt(settings.arrival_start - in_m)})"
+                )
 
         out_rows.append(rec)
 
@@ -265,6 +282,10 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         "required_presence": fmt(required_presence),
         "required_net_min": required_net,
         "required_net": fmt(required_net),
+        "early_required_presence_min": required_presence - EARLY_ARRIVAL_REDUCTION_MIN,
+        "early_required_presence": fmt(required_presence - EARLY_ARRIVAL_REDUCTION_MIN),
+        "early_required_net_min": required_net - EARLY_ARRIVAL_REDUCTION_MIN,
+        "early_required_net": fmt(required_net - EARLY_ARRIVAL_REDUCTION_MIN),
         "arrival_window": f"{fmt(settings.arrival_start)}–{fmt(settings.arrival_end)}",
         "arrival_start": fmt(settings.arrival_start),
         "arrival_end": fmt(settings.arrival_end),

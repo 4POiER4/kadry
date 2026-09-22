@@ -136,6 +136,8 @@ function render() {
   parts.push(`норма присутствия <b>${m.required_presence}</b>`);
   parts.push(`обед ${m.lunch}`);
   parts.push(`зачётная норма <b>${m.required_net}</b>`);
+  if (m.early_required_net)
+    parts.push(`для прихода до ${m.arrival_start} — <b>${m.early_required_net}</b>`);
   parts.push(`окно прихода ${m.arrival_window}`);
   $("#meta-line").innerHTML = parts.join(" &nbsp;·&nbsp; ");
 
@@ -204,6 +206,7 @@ function renderRows() {
       `<td class="num">${esc(r.can_leave)}</td>` +
       `<td class="num">${esc(r.actual_presence)}</td>` +
       `<td class="num">${esc(r.net)}</td>` +
+      `<td class="num">${esc(r.required_net || state.data.meta.required_net)}</td>` +
       `<td class="num">${esc(r.delta)}</td>` +
       `<td class="reason">${esc(r.reason)}</td>`;
     tb.appendChild(tr);

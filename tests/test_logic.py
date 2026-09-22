@@ -80,6 +80,29 @@ r004 = next(r for r in res["rows"] if r["tab"] == "004")
 check("004 reason has late", "Поздний приход" in r004["reason"], True)
 check("004 can_leave от факта (9:15+9:02)", r004["can_leave"], "18:17")
 
+print("\nРанняя норма Пн–Чт применяется только при входе строго раньше 8:00:")
+early_rows = [
+    TITLE, [], HEADER,
+    row("401", "Пришёл 7:59, выполнил раннюю норму",
+        dt.time(7, 59), dt.time(17, 1), "08:16"),
+    row("402", "Пришёл ровно 8:00 — обычная норма",
+        dt.time(8, 0), dt.time(17, 2), "08:17"),
+    row("403", "Пришёл 7:59, фактического присутствия не хватает минуту",
+        dt.time(7, 59), dt.time(17, 1), "08:15"),
+]
+eres = analyze(early_rows, "week")
+erst = {r["tab"]: r for r in eres["rows"]}
+check("401 early flag", erst["401"]["early"], True)
+check("401 early required net", erst["401"]["required_net"], "8:16")
+check("401 early required presence", erst["401"]["required_presence"], "9:01")
+check("401 early can_leave", erst["401"]["can_leave"], "17:01")
+check("401 green", erst["401"]["status"], "green")
+check("403 red", erst["403"]["status"], "red")
+check("403 deficit one minute", "0:01" in erst["403"]["reason"], True)
+check("402 at 8:00 is not early", erst["402"]["early"], False)
+check("402 regular required net", erst["402"]["required_net"], "8:17")
+check("402 regular can_leave", erst["402"]["can_leave"], "17:02")
+
 print("\nФактическое присутствие из столбца G:")
 actual_rows = [
     TITLE, [], HEADER,
@@ -98,7 +121,7 @@ check("301 actual presence displayed", arst["301"]["actual_presence"], "6:52")
 check("301 red by actual presence", arst["301"]["status"], "red")
 check("301 actual deficit reason", "Фактическое присутствие" in arst["301"]["reason"], True)
 check("301 net still uses interval minus lunch", arst["301"]["net"], "9:15")
-check("301 interval delta remains positive", arst["301"]["delta"], "+0:58")
+check("301 interval delta uses early norm", arst["301"]["delta"], "+0:59")
 check("302 green", arst["302"]["status"], "green")
 check("303 zero actual presence displayed", arst["303"]["actual_presence"], "0:00")
 check("303 red by zero actual presence", arst["303"]["status"], "red")
@@ -142,6 +165,16 @@ check("101 green", fst["101"], "green")
 check("102 red", fst["102"], "red")
 r101 = next(r for r in fres["rows"] if r["tab"] == "101")
 check("101 can_leave 8:45+7:47 (пятница)", r101["can_leave"], "16:32")
+
+fri_early_rows = [
+    TITLE, [], FRI_HEADER,
+    row("104", "Пятница, пришёл 7:59", dt.time(7, 59), dt.time(15, 46), "07:01"),
+]
+fri_early = analyze(fri_early_rows, "auto")["rows"][0]
+check("104 Friday early required net", fri_early["required_net"], "7:01")
+check("104 Friday early required presence", fri_early["required_presence"], "7:46")
+check("104 Friday early can_leave", fri_early["can_leave"], "15:46")
+check("104 Friday early green", fri_early["status"], "green")
 
 samus_rows = [
     TITLE, [], FRI_HEADER,

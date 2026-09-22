@@ -83,7 +83,7 @@ def build_xlsx(payload: dict[str, Any]) -> bytes:
             r.get("actual_presence", ""),
             meta.get("lunch", "") if countable else "",
             r.get("net", ""),
-            meta.get("required_net", "") if countable else "",
+            r.get("required_net", meta.get("required_net", "")) if countable else "",
             r.get("delta", ""),
             STATUS_TEXT.get(status, status),
             r.get("reason", ""),

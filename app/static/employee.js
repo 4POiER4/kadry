@@ -28,6 +28,8 @@ async function loadStatus() {
     if (s.weekday_name) bits.push(s.weekday_name);
     if (s.day_type_label) bits.push(s.day_type_label);
     bits.push(`норма присутствия ${s.required_presence} (обед ${s.lunch} включён)`);
+    if (s.early_required_net)
+      bits.push(`для прихода до ${s.arrival_window.split("–")[0]} зачётная норма ${s.early_required_net}`);
     if (s.published_at) bits.push(`загружено ${s.published_at}`);
     line.textContent = bits.join(" · ");
     if (s.report_is_today === false) {
@@ -100,6 +102,7 @@ function render(matches, truncated) {
 
     node.querySelector(".rc-in").textContent = m.t_in || "—";
     node.querySelector(".rc-presence").textContent = m.actual_presence || "—";
+    node.querySelector(".rc-norm").textContent = m.required_net || "—";
 
     const outCell = node.querySelector(".rc-leave");
     const outVal = node.querySelector(".rc-out");
