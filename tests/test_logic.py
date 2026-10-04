@@ -69,6 +69,7 @@ check("004 red (late)", st["004"], "red")
 check("005 nodata", st["005"], "nodata")
 check("006 red (incomplete, past date)", st["006"], "red")
 check("counts", m["counts"], {"total": 6, "green": 2, "red": 3, "onwork": 0, "nodata": 1})
+check("номера строк исходного отчёта", [r["row_number"] for r in res["rows"]], list(range(1, 7)))
 r001 = next(r for r in res["rows"] if r["tab"] == "001")
 check("001 can_leave 8:45+9:02", r001["can_leave"], "17:47")
 r002 = next(r for r in res["rows"] if r["tab"] == "002")
@@ -175,6 +176,25 @@ check("104 Friday early required net", fri_early["required_net"], "7:01")
 check("104 Friday early required presence", fri_early["required_presence"], "7:46")
 check("104 Friday early can_leave", fri_early["can_leave"], "15:46")
 check("104 Friday early green", fri_early["status"], "green")
+
+print("\nСтатистика прихода: включительные границы и пропущенные отметки:")
+arrival_rows = [
+    TITLE, [], HEADER,
+    row("501", "Пришёл в 7:59", dt.time(7, 59), ""),
+    row("502", "Пришёл в 8:00", dt.time(8, 0), ""),
+    row("503", "Пришёл в 8:30", dt.time(8, 30), ""),
+    row("504", "Пришёл в 8:31", dt.time(8, 31), ""),
+    row("505", "Пришёл в 8:59", dt.time(8, 59), ""),
+    row("506", "Пришёл в 9:00", dt.time(9, 0), ""),
+    row("507", "Нет входа", "00:00", "00:00"),
+]
+arrival_result = analyze(arrival_rows, "week")
+check("группы прихода", arrival_result["meta"]["arrival_counts"], {
+    "through_0759": 1,
+    "from_0800_to_0830": 2,
+    "from_0831_to_0859": 2,
+})
+check("номер закреплён за записью", [r["row_number"] for r in arrival_result["rows"]], list(range(1, 8)))
 
 samus_rows = [
     TITLE, [], FRI_HEADER,

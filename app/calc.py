@@ -15,6 +15,16 @@ STATUS_ONWORK = "onwork"
 EARLY_ARRIVAL_REDUCTION_MIN = 1
 
 
+def count_arrivals(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """Число сотрудников по непересекающимся интервалам первого входа."""
+    arrivals = [r.get("t_in_min") for r in rows]
+    return {
+        "through_0759": sum(isinstance(m, int) and 0 < m <= 7 * 60 + 59 for m in arrivals),
+        "from_0800_to_0830": sum(isinstance(m, int) and 8 * 60 <= m <= 8 * 60 + 30 for m in arrivals),
+        "from_0831_to_0859": sum(isinstance(m, int) and 8 * 60 + 31 <= m <= 8 * 60 + 59 for m in arrivals),
+    }
+
+
 def to_minutes(v: Any) -> int | None:
     """Значение ячейки времени -> минуты от полуночи. Пусто/None -> None."""
     if v is None:
@@ -146,6 +156,7 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         )
 
         rec: dict[str, Any] = {
+            "row_number": len(out_rows) + 1,
             "tab": tab_s,
             "name": name,
             "dep": str(cell(row, cols.get("dep")) or "").strip(),
@@ -293,5 +304,6 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         "report_is_today": report_is_today,
         "generated_at": dt.datetime.now().strftime("%d.%m.%Y %H:%M"),
         "counts": counts,
+        "arrival_counts": count_arrivals(out_rows),
     }
     return {"meta": meta, "rows": out_rows}

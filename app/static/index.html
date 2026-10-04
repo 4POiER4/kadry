@@ -4,13 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Контроль присутствия сотрудников</title>
-  <link rel="stylesheet" href="/static/style.css?v=20260916-2">
+  <link rel="stylesheet" href="/static/style.css?v=20261002-5">
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <strong>Контроль присутствия</strong>
-      <span class="muted">— гибкий график</span>
+    <div class="topbar-left">
+      <a id="mode-link" class="mode-link" href="/hr/private">Отдельная проверка</a>
+      <div>
+        <strong id="page-title">Контроль присутствия</strong>
+        <span id="page-subtitle" class="muted">— гибкий график</span>
+      </div>
     </div>
     <div class="topbar-actions">
       <a class="link-btn" href="/" target="_blank">Страница сотрудников</a>
@@ -21,6 +24,9 @@
   </header>
 
   <main>
+    <div id="private-note" class="card private-note" hidden>
+      Только для отдела кадров. Файлы, загруженные здесь, не видны сотрудникам и не меняют опубликованный отчёт.
+    </div>
     <div id="publish-banner" class="card publish-banner" hidden>
       <span id="publish-text"></span>
       <button id="clear-publish" class="link-btn">Убрать для сотрудников</button>
@@ -31,8 +37,8 @@
       <p class="muted">
         Форматы: .xlsx, .xls, .csv. Время прихода и ухода берётся из столбцов
         <b>E (Вход)</b> и <b>F (Выход)</b>, фактическое присутствие — из
-        <b>G (Присутствие)</b>. После обработки файл сразу становится
-        доступен сотрудникам на странице «Во сколько мне уйти».
+        <b>G (Присутствие)</b>. <span id="upload-visibility">После обработки файл сразу становится
+        доступен сотрудникам на странице «Во сколько мне уйти».</span>
       </p>
 
       <div id="drop" class="dropzone">
@@ -64,6 +70,9 @@
           <div class="pill onwork"><span id="c-onwork">0</span><small>на работе</small></div>
           <div class="pill red"><span id="c-red">0</span><small>нарушения</small></div>
           <div class="pill nodata"><span id="c-nodata">0</span><small>нет данных</small></div>
+          <div class="pill arrival"><span id="c-through-0759">0</span><small>пришли до 07:59</small></div>
+          <div class="pill arrival"><span id="c-0800-0830">0</span><small>пришли 08:00–08:30</small></div>
+          <div class="pill arrival"><span id="c-0831-0859">0</span><small>пришли 08:31–08:59</small></div>
         </div>
       </div>
 
@@ -86,6 +95,7 @@
           <table id="tbl">
             <thead>
               <tr>
+                <th data-k="row_number" class="num">№</th>
                 <th data-k="tab">Таб. №</th>
                 <th data-k="name">Сотрудник</th>
                 <th data-k="t_in">Вход</th>
@@ -106,6 +116,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=20260922-1"></script>
+  <script src="/static/app.js?v=20261002-4"></script>
 </body>
 </html>

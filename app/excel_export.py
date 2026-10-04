@@ -8,6 +8,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from .calc import count_arrivals
+
 FILLS = {
     "green": PatternFill("solid", fgColor="C6EFCE"),
     "red": PatternFill("solid", fgColor="FFC7CE"),
@@ -28,7 +30,7 @@ STATUS_TEXT = {
 }
 
 HEADERS = [
-    "Таб. №", "Сотрудник",
+    "№", "Таб. №", "Сотрудник",
     "Вход", "Выход", "Уйти не раньше", "Факт. присутствие (G)", "Обед", "Зачёт (−обед)",
     "Норма (зачёт)", "Отклонение", "Статус", "Причина",
 ]
@@ -38,6 +40,7 @@ def build_xlsx(payload: dict[str, Any]) -> bytes:
     meta = payload.get("meta", {})
     rows = payload.get("rows", [])
     counts = meta.get("counts", {})
+    arrival_counts = meta.get("arrival_counts") or count_arrivals(rows)
 
     wb = Workbook()
     ws = wb.active
@@ -62,6 +65,9 @@ def build_xlsx(payload: dict[str, Any]) -> bytes:
         f"На работе: {counts.get('onwork', 0)} | "
         f"Нарушения: {counts.get('red', 0)} | "
         f"Нет данных: {counts.get('nodata', 0)} | "
+        f"До 07:59: {arrival_counts['through_0759']} | "
+        f"08:00–08:30: {arrival_counts['from_0800_to_0830']} | "
+        f"08:31–08:59: {arrival_counts['from_0831_to_0859']} | "
         f"сформировано {meta.get('generated_at', '')}"
     ])
     ws.append([])
@@ -71,10 +77,11 @@ def build_xlsx(payload: dict[str, Any]) -> bytes:
     for c in range(1, len(HEADERS) + 1):
         ws.cell(row=header_row, column=c).font = Font(bold=True)
 
-    for r in rows:
+    for number, r in enumerate(rows, start=1):
         status = r.get("status", "nodata")
         countable = status not in ("nodata",)
         ws.append([
+            r.get("row_number", number),
             r.get("tab", ""),
             r.get("name", ""),
             r.get("t_in", ""),
@@ -98,13 +105,13 @@ def build_xlsx(payload: dict[str, Any]) -> bytes:
             if font:
                 cellobj.font = font
 
-    widths = [10, 34, 8, 8, 13, 20, 8, 13, 13, 12, 13, 46]
+    widths = [6, 10, 34, 8, 8, 13, 20, 8, 13, 13, 12, 13, 46]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
     ws.freeze_panes = f"A{header_row + 1}"
     ws.auto_filter.ref = f"A{header_row}:{get_column_letter(len(HEADERS))}{ws.max_row}"
-    for c in (3, 4, 5, 6, 7, 8, 9, 10):
+    for c in (1, 4, 5, 6, 7, 8, 9, 10, 11):
         for row_i in range(header_row + 1, ws.max_row + 1):
             ws.cell(row=row_i, column=c).alignment = Alignment(horizontal="center")
 

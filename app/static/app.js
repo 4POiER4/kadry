@@ -1,6 +1,20 @@
 "use strict";
 
 const $ = (s) => document.querySelector(s);
+const privateMode = location.pathname === "/hr/private";
+const reportApi = privateMode ? "/api/private" : "/api";
+
+if (privateMode) {
+  document.title = "Отдельная проверка — Контроль присутствия";
+  $("#mode-link").href = "/hr";
+  $("#mode-link").textContent = "К опубликованному отчёту";
+  $("#page-title").textContent = "Отдельная проверка";
+  $("#page-subtitle").textContent = "— только для отдела кадров";
+  $("#private-note").hidden = false;
+  $("#upload-visibility").textContent =
+    "После обработки результат сохраняется только для кадров и не отображается сотрудникам.";
+  $("#clear-publish").textContent = "Удалить данные проверки";
+}
 
 const state = {
   file: null,
@@ -61,7 +75,7 @@ goBtn.addEventListener("click", async () => {
     const fd = new FormData();
     fd.append("file", state.file);
     fd.append("day_type", $("#daytype").value);
-    const resp = await fetch("/api/process", { method: "POST", body: fd });
+    const resp = await fetch(`${reportApi}/process`, { method: "POST", body: fd });
     if (resp.status === 401) {
       location.href = "/login";
       return;
@@ -70,7 +84,7 @@ goBtn.addEventListener("click", async () => {
     if (!resp.ok) throw new Error(body.detail || "Ошибка обработки");
     state.data = body;
     render();
-    loadPublishBanner();
+    loadSavedBanner();
   } catch (e) {
     showErr(e.message);
   } finally {
@@ -126,6 +140,9 @@ $("#download").addEventListener("click", async () => {
 // ---------- отрисовка ----------
 function render() {
   const m = state.data.meta;
+  state.data.rows.forEach((row, index) => {
+    if (row.row_number == null) row.row_number = index + 1;
+  });
   $("#upload-card").hidden = true;
   $("#result").hidden = false;
 
@@ -163,8 +180,21 @@ function render() {
   $("#c-onwork").textContent = m.counts.onwork ?? 0;
   $("#c-red").textContent = m.counts.red;
   $("#c-nodata").textContent = m.counts.nodata;
+  const arrivalCounts = m.arrival_counts || countArrivals(state.data.rows);
+  $("#c-through-0759").textContent = arrivalCounts.through_0759;
+  $("#c-0800-0830").textContent = arrivalCounts.from_0800_to_0830;
+  $("#c-0831-0859").textContent = arrivalCounts.from_0831_to_0859;
 
   renderRows();
+}
+
+function countArrivals(rows) {
+  const minutes = rows.map((row) => row.t_in_min);
+  return {
+    through_0759: minutes.filter((m) => Number.isInteger(m) && m > 0 && m <= 479).length,
+    from_0800_to_0830: minutes.filter((m) => Number.isInteger(m) && m >= 480 && m <= 510).length,
+    from_0831_to_0859: minutes.filter((m) => Number.isInteger(m) && m >= 511 && m <= 539).length,
+  };
 }
 
 function renderRows() {
@@ -195,10 +225,11 @@ function renderRows() {
 
   const tb = $("#tbl tbody");
   tb.innerHTML = "";
-  for (const r of rows) {
+  rows.forEach((r, index) => {
     const tr = document.createElement("tr");
     tr.className = r.status;
     tr.innerHTML =
+      `<td class="num">${index + 1}</td>` +
       `<td>${esc(r.tab)}</td>` +
       `<td>${esc(r.name)}</td>` +
       `<td class="num">${esc(r.t_in)}</td>` +
@@ -210,7 +241,11 @@ function renderRows() {
       `<td class="num">${esc(r.delta)}</td>` +
       `<td class="reason">${esc(r.reason)}</td>`;
     tb.appendChild(tr);
-  }
+    const detail = document.createElement("tr");
+    detail.className = `${r.status} comment-detail`;
+    detail.innerHTML = `<td colspan="10"><strong>Комментарий:</strong> ${esc(r.reason)}</td>`;
+    tb.appendChild(detail);
+  });
   $("#empty").hidden = rows.length > 0;
 }
 
@@ -221,9 +256,10 @@ function esc(v) {
 }
 
 // ---------- баннер «опубликовано для сотрудников» ----------
-async function loadPublishBanner() {
+async function loadSavedBanner() {
   try {
-    const r = await fetch("/api/status");
+    const r = await fetch(`${reportApi}/status`);
+    if (!r.ok) return;
     const s = await r.json();
     const banner = $("#publish-banner");
     if (!s.has_data) {
@@ -236,7 +272,8 @@ async function loadPublishBanner() {
     if (s.filename) bits.push(`файл «${s.filename}»`);
     if (s.published_at) bits.push(`загружено ${s.published_at}`);
     $("#publish-text").textContent =
-      "Доступно сотрудникам: " + bits.join(" · ") + `; записей: ${s.count ?? "?"}`;
+      (privateMode ? "Сохранено только для кадров: " : "Доступно сотрудникам: ") +
+      bits.join(" · ") + `; записей: ${s.count ?? "?"}`;
     banner.hidden = false;
   } catch {
     /* молча */
@@ -244,18 +281,25 @@ async function loadPublishBanner() {
 }
 
 $("#clear-publish").addEventListener("click", async () => {
-  if (!confirm("Убрать текущие данные со страницы сотрудников?")) return;
-  await fetch("/api/clear", { method: "POST" });
+  const question = privateMode
+    ? "Удалить сохранённый отчёт отдельной проверки?"
+    : "Убрать текущие данные со страницы сотрудников?";
+  if (!confirm(question)) return;
+  const response = await fetch(`${reportApi}/clear`, { method: "POST" });
+  if (!response.ok) {
+    showErr("Не удалось удалить данные");
+    return;
+  }
   state.data = null;
   $("#result").hidden = true;
   $("#upload-card").hidden = false;
-  loadPublishBanner();
+  loadSavedBanner();
 });
 
 // ---------- восстановление последней обработанной таблицы ----------
 async function restoreLatest() {
   try {
-    const r = await fetch("/api/latest");
+    const r = await fetch(`${reportApi}/latest`);
     if (!r.ok) return;
     const body = await r.json();
     if (body && Array.isArray(body.rows) && body.rows.length) {
@@ -267,5 +311,5 @@ async function restoreLatest() {
   }
 }
 
-loadPublishBanner();
+loadSavedBanner();
 restoreLatest();

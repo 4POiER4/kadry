@@ -19,7 +19,7 @@ from .config import settings
 from .excel_export import build_xlsx
 from .parser import load_rows
 from .store import clear as store_clear
-from .store import get_latest, set_latest
+from .store import clear_private, get_latest, get_private_latest, set_latest, set_private_latest
 
 BASE = Path(__file__).parent
 STATIC = BASE / "static"
@@ -41,6 +41,7 @@ async def prevent_stale_ui(request: Request, call_next):
     if request.url.path.startswith(("/static/", "/api/")) or request.url.path in {
         "/",
         "/hr",
+        "/hr/private",
         "/login",
     }:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -74,6 +75,13 @@ def hr_page(request: Request):
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/hr/private")
+def private_hr_page(request: Request):
+    if not _user(request):
+        return RedirectResponse("/login", status_code=302)
+    return FileResponse(STATIC / "index.html")
+
+
 @app.get("/login")
 def login_page(request: Request):
     if _user(request):
@@ -98,13 +106,7 @@ def logout(request: Request):
 # --------------------------------------------------------------------------- #
 # API кадровика (требует вход)
 # --------------------------------------------------------------------------- #
-@app.post("/api/process")
-async def api_process(
-    request: Request,
-    file: UploadFile = File(...),
-    day_type: str = Form("auto"),
-):
-    _require(request)
+async def _analyze_upload(file: UploadFile, day_type: str) -> dict:
     data = await file.read()
     if not data:
         raise HTTPException(status_code=400, detail="Пустой файл")
@@ -120,15 +122,40 @@ async def api_process(
         raise HTTPException(status_code=400, detail=f"Ошибка обработки: {exc}")
 
     result["meta"]["source_filename"] = file.filename
-    set_latest(
-        {
-            "meta": result["meta"],
-            "rows": result["rows"],
-            "published_at": dt.datetime.now().strftime("%d.%m.%Y %H:%M"),
-            "filename": file.filename,
-            "by": _user(request),
-        }
-    )
+    return result
+
+
+def _stored_payload(result: dict, file: UploadFile, request: Request) -> dict:
+    return {
+        "meta": result["meta"],
+        "rows": result["rows"],
+        "published_at": dt.datetime.now().strftime("%d.%m.%Y %H:%M"),
+        "filename": file.filename,
+        "by": _user(request),
+    }
+
+
+@app.post("/api/process")
+async def api_process(
+    request: Request,
+    file: UploadFile = File(...),
+    day_type: str = Form("auto"),
+):
+    _require(request)
+    result = await _analyze_upload(file, day_type)
+    set_latest(_stored_payload(result, file, request))
+    return JSONResponse(result)
+
+
+@app.post("/api/private/process")
+async def api_private_process(
+    request: Request,
+    file: UploadFile = File(...),
+    day_type: str = Form("auto"),
+):
+    _require(request)
+    result = await _analyze_upload(file, day_type)
+    set_private_latest(_stored_payload(result, file, request))
     return JSONResponse(result)
 
 
@@ -157,6 +184,15 @@ def api_latest(request: Request):
     return {"meta": latest.get("meta", {}), "rows": latest.get("rows", [])}
 
 
+@app.get("/api/private/latest")
+def api_private_latest(request: Request):
+    _require(request)
+    latest = get_private_latest()
+    if not latest:
+        raise HTTPException(status_code=404, detail="Нет обработанных данных")
+    return {"meta": latest.get("meta", {}), "rows": latest.get("rows", [])}
+
+
 @app.post("/api/clear")
 def api_clear(request: Request):
     _require(request)
@@ -164,11 +200,17 @@ def api_clear(request: Request):
     return {"ok": True}
 
 
+@app.post("/api/private/clear")
+def api_private_clear(request: Request):
+    _require(request)
+    clear_private()
+    return {"ok": True}
+
+
 # --------------------------------------------------------------------------- #
 # Публичное API для сотрудников
 # --------------------------------------------------------------------------- #
-def _status_payload() -> dict:
-    latest = get_latest()
+def _report_status_payload(latest: dict | None) -> dict:
     if not latest:
         return {"has_data": False}
     m = latest.get("meta", {})
@@ -189,9 +231,19 @@ def _status_payload() -> dict:
     }
 
 
+def _status_payload() -> dict:
+    return _report_status_payload(get_latest())
+
+
 @app.get("/api/status")
 def api_status():
     return _status_payload()
+
+
+@app.get("/api/private/status")
+def api_private_status(request: Request):
+    _require(request)
+    return _report_status_payload(get_private_latest())
 
 
 @app.get("/api/lookup")
