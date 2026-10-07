@@ -17,6 +17,7 @@ class Settings:
         self.password = os.getenv("HR_PASSWORD", "kadry")
         self.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
         self.session_hours = int(os.getenv("SESSION_HOURS", "12"))
+        self.portal_shared_secret = os.getenv("KADRY_PORTAL_SHARED_SECRET", "").strip()
 
         self.lunch_min = parse_minutes(os.getenv("LUNCH_MINUTES", "45"))
         self.arrival_start = parse_minutes(os.getenv("ARRIVAL_WINDOW_START", "08:00"))
