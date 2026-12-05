@@ -9,7 +9,8 @@ if (privateMode) {
   $("#mode-link").href = "/hr";
   $("#mode-link").textContent = "К опубликованному отчёту";
   $("#page-title").textContent = "Отдельная проверка";
-  $("#page-subtitle").textContent = "— только для отдела кадров";
+  $("#page-subtitle").textContent =
+    "Внутренняя проверка: данные не отображаются сотрудникам";
   $("#private-note").hidden = false;
   $("#upload-visibility").textContent =
     "После обработки результат сохраняется только для кадров и не отображается сотрудникам.";

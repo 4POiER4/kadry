@@ -5,6 +5,7 @@ import hmac
 import io
 import re
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import (
@@ -132,6 +133,7 @@ def _stored_payload(result: dict, file: UploadFile, request: Request) -> dict:
         "meta": result["meta"],
         "rows": result["rows"],
         "published_at": dt.datetime.now().strftime("%d.%m.%Y %H:%M"),
+        "revision": uuid4().hex,
         "filename": file.filename,
         "by": _user(request),
     }
@@ -216,9 +218,10 @@ def _report_status_payload(latest: dict | None) -> dict:
     if not latest:
         return {"has_data": False}
     m = latest.get("meta", {})
+    report_date = m.get("date")
     return {
         "has_data": True,
-        "date": m.get("date"),
+        "date": report_date,
         "weekday_name": m.get("weekday_name"),
         "day_type_label": m.get("day_type_label"),
         "required_presence": m.get("required_presence"),
@@ -226,8 +229,9 @@ def _report_status_payload(latest: dict | None) -> dict:
         "early_required_net": m.get("early_required_net"),
         "lunch": m.get("lunch"),
         "arrival_window": m.get("arrival_window"),
-        "report_is_today": m.get("report_is_today"),
+        "report_is_today": report_date == dt.date.today().isoformat() if report_date else m.get("report_is_today"),
         "published_at": latest.get("published_at"),
+        "revision": latest.get("revision"),
         "filename": latest.get("filename"),
         "count": m.get("counts", {}).get("total"),
     }
@@ -278,7 +282,7 @@ def api_lookup(q: str = ""):
     return {
         "matches": matches[:30],
         "truncated": len(matches) > 30,
-        "status": _status_payload(),
+        "status": _report_status_payload(latest),
     }
 
 

@@ -9,34 +9,69 @@ const STATUS = {
   nodata: { label: "Нет отметок", cls: "nodata" },
 };
 
-let hasData = false;
+const STATUS_REFRESH_MS = 60_000;
+let currentStatus = null;
+let lastQuery = "";
+let searchVersion = 0;
+let searchPending = false;
+let statusPending = false;
 
-async function loadStatus() {
+function reportVersion(status) {
+  if (!status?.has_data) return null;
+  return status.revision || JSON.stringify([status.date, status.published_at, status.filename, status.count]);
+}
+
+function renderStatus(status) {
+  currentStatus = status;
+  const line = $("#status-line");
+  $("#q").disabled = !status.has_data;
+  $("#lookup-form button").disabled = !status.has_data;
+  if (!status.has_data) {
+    line.textContent = "Данные за сегодня ещё не загружены. Загляните позже.";
+    $("#results").replaceChildren();
+    return;
+  }
+
+  line.replaceChildren();
+  if (status.date) {
+    const date = document.createElement("time");
+    date.dateTime = status.date;
+    date.className = "report-date";
+    date.textContent = status.date.split("-").reverse().join(".");
+    line.append("Данные за ", date, " · ");
+  }
+  const bits = [];
+  if (status.weekday_name) bits.push(status.weekday_name);
+  if (status.day_type_label) bits.push(status.day_type_label);
+  bits.push(`норма присутствия ${status.required_presence} (обед ${status.lunch} включён)`);
+  if (status.early_required_net && status.arrival_window)
+    bits.push(`для прихода до ${status.arrival_window.split("–")[0]} зачётная норма ${status.early_required_net}`);
+  if (status.published_at) bits.push(`загружено ${status.published_at}`);
+  line.append(bits.join(" · "));
+  if (status.report_is_today === false) line.append(" — отчёт не за сегодняшнюю дату");
+}
+
+async function refreshStatus() {
+  if (document.hidden || statusPending || searchPending) return;
+  statusPending = true;
+  const version = searchVersion;
   try {
     const r = await fetch("/api/status");
-    const s = await r.json();
-    hasData = !!s.has_data;
-    const line = $("#status-line");
-    if (!s.has_data) {
-      line.textContent = "Данные за сегодня ещё не загружены. Загляните позже.";
-      $("#q").disabled = true;
-      $("#lookup-form").querySelector("button").disabled = true;
-      return;
-    }
-    const bits = [];
-    if (s.date) bits.push(`Данные за ${s.date}`);
-    if (s.weekday_name) bits.push(s.weekday_name);
-    if (s.day_type_label) bits.push(s.day_type_label);
-    bits.push(`норма присутствия ${s.required_presence} (обед ${s.lunch} включён)`);
-    if (s.early_required_net)
-      bits.push(`для прихода до ${s.arrival_window.split("–")[0]} зачётная норма ${s.early_required_net}`);
-    if (s.published_at) bits.push(`загружено ${s.published_at}`);
-    line.textContent = bits.join(" · ");
-    if (s.report_is_today === false) {
-      line.textContent += " — отчёт не за сегодняшнюю дату";
+    if (!r.ok) throw new Error("Не удалось получить статус данных.");
+    const status = await r.json();
+    if (version !== searchVersion) return;
+
+    const reportChanged = reportVersion(status) !== reportVersion(currentStatus);
+    if (reportChanged && status.has_data && lastQuery) {
+      await lookup(lastQuery, { background: true });
+    } else if (!currentStatus || reportChanged || status.report_is_today !== currentStatus.report_is_today) {
+      renderStatus(status);
     }
   } catch {
-    $("#status-line").textContent = "Не удалось получить статус данных.";
+    if (!currentStatus && version === searchVersion)
+      $("#status-line").textContent = "Не удалось получить статус данных.";
+  } finally {
+    statusPending = false;
   }
 }
 
@@ -49,7 +84,31 @@ function hideErr() {
   $("#err").hidden = true;
 }
 
-$("#lookup-form").addEventListener("submit", async (ev) => {
+async function lookup(q, { background = false } = {}) {
+  const version = ++searchVersion;
+  searchPending = true;
+  try {
+    const r = await fetch("/api/lookup?q=" + encodeURIComponent(q));
+    const body = await r.json();
+    if (version !== searchVersion) return;
+    if (r.status === 404) {
+      renderStatus({ has_data: false });
+      return;
+    }
+    if (!r.ok) throw new Error(body.detail || "Ошибка запроса");
+    renderStatus(body.status);
+    render(body.matches, body.truncated);
+  } catch (e) {
+    if (version === searchVersion && !background) {
+      $("#results").replaceChildren();
+      showErr(e.message);
+    }
+  } finally {
+    if (version === searchVersion) searchPending = false;
+  }
+}
+
+$("#lookup-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   hideErr();
   const q = $("#q").value.trim();
@@ -57,15 +116,8 @@ $("#lookup-form").addEventListener("submit", async (ev) => {
     showErr("Введите минимум 3 символа.");
     return;
   }
-  $("#results").innerHTML = "";
-  try {
-    const r = await fetch("/api/lookup?q=" + encodeURIComponent(q));
-    const body = await r.json();
-    if (!r.ok) throw new Error(body.detail || "Ошибка запроса");
-    render(body.matches, body.truncated);
-  } catch (e) {
-    showErr(e.message);
-  }
+  lastQuery = q;
+  lookup(q);
 });
 
 function render(matches, truncated) {
@@ -124,4 +176,6 @@ function render(matches, truncated) {
   }
 }
 
-loadStatus();
+refreshStatus();
+setInterval(refreshStatus, STATUS_REFRESH_MS);
+document.addEventListener("visibilitychange", refreshStatus);

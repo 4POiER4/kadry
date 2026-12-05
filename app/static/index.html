@@ -5,25 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Контроль присутствия сотрудников</title>
   <link rel="stylesheet" href="/static/style.css?v=20261002-5">
+  <link rel="stylesheet" href="/static/theme.css?v=20261205-1">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-left">
+      <a class="brand-plaque" href="/" aria-label="БЕЛНИПИЭНЕРГОПРОМ — страница сотрудников">
+        <svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="4" y="7" width="20" height="17" rx="3" stroke="currentColor" stroke-width="2"/><path d="M9 4v6M19 4v6M4 13h20M10 19h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span><small>проектный институт</small><strong>БЕЛНИПИЭНЕРГОПРОМ</strong></span>
+      </a>
       <a id="mode-link" class="mode-link" href="/hr/private">Отдельная проверка</a>
-      <div>
-        <strong id="page-title">Контроль присутствия</strong>
-        <span id="page-subtitle" class="muted">— гибкий график</span>
-      </div>
     </div>
     <div class="topbar-actions">
-      <a class="link-btn" href="/" target="_blank">Страница сотрудников</a>
+      <a class="link-btn" href="/" target="_blank">← Страница сотрудников</a>
       <form method="post" action="/logout">
         <button class="link-btn" type="submit">Выйти</button>
       </form>
+      <span class="topbar-avatar" aria-hidden="true">К</span>
     </div>
   </header>
 
   <main>
+    <div class="page-hero">
+      <span class="hero-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><rect x="7" y="4" width="18" height="24" rx="3" stroke="currentColor" stroke-width="2"/><path d="M12 11h8M12 16h8M12 21h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+      <div><p class="hero-eyebrow">СЕРВИС ДЛЯ ОТДЕЛА КАДРОВ</p><h1 id="page-title">Контроль присутствия</h1><p id="page-subtitle">Проверка рабочего времени по выгрузке из проходной</p></div>
+    </div>
     <div id="private-note" class="card private-note" hidden>
       Только для отдела кадров. Файлы, загруженные здесь, не видны сотрудникам и не меняют опубликованный отчёт.
     </div>
@@ -116,6 +122,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=20261002-4"></script>
+  <script src="/static/app.js?v=20261205-1"></script>
 </body>
 </html>
