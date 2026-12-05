@@ -49,31 +49,35 @@ body::after {
 
 .topbar, main { position: relative; z-index: 1; }
 .topbar {
-  min-height: 68px;
+  min-height: 72px;
   padding: 0 1.5rem 0 0;
   background: transparent;
   border: 0;
   box-shadow: none;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 .topbar-left, .topbar-actions { gap: .75rem; }
 .brand-plaque {
   align-self: stretch;
   display: inline-flex;
   align-items: center;
-  gap: .55rem;
-  min-height: 58px;
-  padding: .6rem 1.55rem .6rem 1.25rem;
-  background: #fff;
-  color: #0c397f;
-  border-radius: 0 0 34px 0;
+  gap: 11px;
+  min-height: 72px;
+  padding: 0 clamp(45px, 4.2vw, 58px) 0 clamp(20px, 2.65vw, 40px);
+  background: linear-gradient(180deg, #fff, #f1f6ff);
+  color: #12307f;
+  border-radius: 0 0 130px 0 / 0 0 72px 0;
   text-decoration: none;
   box-shadow: 0 5px 16px rgba(0, 7, 37, .1);
 }
-.brand-plaque svg { width: 25px; height: 25px; flex: none; }
-.brand-plaque span { display: grid; line-height: 1.1; }
-.brand-plaque small { font-size: 8px; letter-spacing: .025em; }
-.brand-plaque strong { font-size: 14px; letter-spacing: -.025em; }
+.brand-plaque-mark {
+  flex: none;
+  width: 37px;
+  height: 36px;
+  background: url("/static/portal-logo.png") no-repeat left center / auto 100%;
+}
+.brand-plaque strong { font-size: 15px; font-weight: 800; white-space: nowrap; }
 .mode-link, .topbar .link-btn {
   display: inline-flex;
   align-items: center;
@@ -172,7 +176,7 @@ input, select {
   color: #15386f;
   outline: none;
 }
-input:focus, select:focus, button:focus-visible, a:focus-visible {
+input:focus, select:focus, button:focus-visible, a:focus-visible, .search-field:focus-within {
   outline: 3px solid rgba(77, 188, 255, .7);
   outline-offset: 2px;
 }
@@ -268,6 +272,7 @@ td.reason { line-height: 1.45; }
   padding: .75rem .25rem;
   box-shadow: none;
 }
+#q:focus { outline: none; }
 #lookup-form button { border-radius: 999px; padding: .65rem 1.35rem; }
 #results { display: grid; gap: .6rem; margin-top: 1rem; }
 #results:empty { display: none; }
@@ -306,7 +311,11 @@ td.reason { line-height: 1.45; }
   .topbar { flex-wrap: wrap; padding: 0 .8rem .7rem 0; }
   .topbar-left { flex-wrap: wrap; }
   .topbar-actions { margin-left: .8rem; flex-wrap: wrap; }
-  .brand-plaque { min-height: 54px; }
+  .brand-plaque {
+    min-height: 60px;
+    padding-inline: 16px clamp(20px, 6vw, 45px);
+    border-bottom-right-radius: 100px 60px;
+  }
   main { padding: 0 .8rem; margin-top: .8rem; }
   .page-hero h1 { font-size: 27px; }
   .card { padding: 1rem; }
@@ -316,7 +325,13 @@ td.reason { line-height: 1.45; }
 }
 
 @media (max-width: 560px) {
-  .brand-plaque { padding-right: 1rem; }
+  .brand-plaque {
+    min-height: 52px;
+    padding-inline: 11px 26px;
+    gap: 5px;
+    border-bottom-right-radius: 68px 52px;
+  }
+  .brand-plaque-mark { width: 25px; height: 24px; }
   .brand-plaque strong { font-size: 12px; }
   .topbar-avatar { display: none; }
   .page-hero { align-items: flex-start; }
