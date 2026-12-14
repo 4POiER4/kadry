@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 import re
 from typing import Any
 
@@ -53,6 +54,36 @@ def to_minutes(v: Any) -> int | None:
     return None
 
 
+def _clock_seconds(v: Any) -> int | None:
+    """Время отметки в секундах от полуночи."""
+    if isinstance(v, (dt.datetime, dt.time)):
+        seconds = v.hour * 3600 + v.minute * 60 + v.second
+    elif isinstance(v, dt.timedelta):
+        seconds = int(v.total_seconds())
+    elif isinstance(v, (int, float)) and not isinstance(v, bool):
+        if not math.isfinite(v) or v < 0:
+            return None
+        seconds = round((v % 1) * 86400) % 86400
+    else:
+        match = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", str(v).strip())
+        if not match:
+            return None
+        hour, minute, second = (int(part or 0) for part in match.groups())
+        if hour >= 24 or minute >= 60 or second >= 60:
+            return None
+        seconds = hour * 3600 + minute * 60 + second
+    return seconds if 0 <= seconds < 86400 else None
+
+
+def _fmt_clock(seconds: int | None, *, show_seconds: bool = False) -> str:
+    if seconds is None:
+        return ""
+    minutes, remainder = divmod(seconds, 60)
+    if show_seconds or remainder:
+        return f"{minutes // 60:02d}:{minutes % 60:02d}:{remainder:02d}"
+    return fmt(minutes)
+
+
 def fmt(minutes: int | None) -> str:
     if minutes is None:
         return ""
@@ -67,22 +98,14 @@ def fmt_delta(minutes: int | None) -> str:
     return ("+" if minutes >= 0 else "-") + fmt(abs(minutes))
 
 
-def _clean(m: int | None) -> int | None:
-    """0 или None считаем отсутствием отметки."""
-    return None if m in (None, 0) else m
-
-
-def _can_leave(in_m: int, required_presence: int) -> int:
-    """Во сколько можно уйти = приход (в пределах окна) + норма присутствия.
-
-    Ранний приход не ускоряет уход (нижняя граница окна), поздний — считается
-    от факта.
-    """
-    if in_m > settings.arrival_end:
-        base = in_m
+def _can_leave(in_s: int, required_presence: int, early_cutoff_s: int) -> int:
+    """Минуту перед началом окна переносим на первую минуту окна."""
+    start_s = settings.arrival_start * 60
+    if early_cutoff_s <= in_s < start_s:
+        base = in_s + 60
     else:
-        base = max(in_m, settings.arrival_start)
-    return base + required_presence
+        base = max(in_s, start_s)
+    return base + required_presence * 60
 
 
 def _resolve_day_type(requested: str, detected: dict[str, Any]) -> tuple[str, str]:
@@ -108,6 +131,7 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
     required_presence = settings.required_fri if day_type == "fri" else settings.required_week
     lunch = settings.lunch_min
     required_net = required_presence - lunch
+    early_cutoff_s = (settings.arrival_start - 1) * 60
 
     report_date: dt.date | None = None
     if detected.get("date"):
@@ -132,8 +156,8 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         in_cell = cell(row, cols.get("t_in"))
         out_cell = cell(row, cols.get("t_out"))
         actual_cell = cell(row, cols.get("pres"))
-        in_raw = to_minutes(in_cell)
-        out_raw = to_minutes(out_cell)
+        in_raw = _clock_seconds(in_cell)
+        out_raw = _clock_seconds(out_cell)
         actual_raw = to_minutes(actual_cell)
         actual_invalid = actual_raw is None and bool(str(actual_cell or "").strip())
 
@@ -141,19 +165,22 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         if header_idx is None and in_raw is None and out_raw is None:
             if str(in_cell or "").strip() or str(out_cell or "").strip():
                 continue
-        in_m = _clean(in_raw)
-        out_m = _clean(out_raw)
+        in_s = in_raw or None
+        out_s = out_raw or None
+        in_m = in_s // 60 if in_s is not None else None
+        out_m = out_s // 60 if out_s is not None else None
         # В отличие от входа/выхода, явное 00:00 в G сохраняем: при наличии
         # отметок это важное расхождение, а не отсутствующее значение.
         actual_m = actual_raw
 
         late = in_m is not None and in_m > settings.arrival_end
-        early = in_m is not None and in_m < settings.arrival_start
+        early = in_s is not None and in_s < early_cutoff_s
         row_required_presence = required_presence - (EARLY_ARRIVAL_REDUCTION_MIN if early else 0)
         row_required_net = row_required_presence - lunch
-        can_leave_min = (
-            _can_leave(in_m, row_required_presence) if in_m is not None else None
+        leave_s = (
+            _can_leave(in_s, row_required_presence, early_cutoff_s) if in_s is not None else None
         )
+        before_window = in_s is not None and in_s < settings.arrival_start * 60
 
         rec: dict[str, Any] = {
             "row_number": len(out_rows) + 1,
@@ -161,12 +188,12 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
             "name": name,
             "dep": str(cell(row, cols.get("dep")) or "").strip(),
             "pos": str(cell(row, cols.get("pos")) or "").strip(),
-            "t_in": fmt(in_m),
-            "t_out": fmt(out_m),
+            "t_in": _fmt_clock(in_s),
+            "t_out": _fmt_clock(out_s),
             "t_in_min": in_m,
             "t_out_min": out_m,
-            "can_leave_min": can_leave_min,
-            "can_leave": fmt(can_leave_min),
+            "can_leave_min": leave_s // 60 if leave_s is not None else None,
+            "can_leave": _fmt_clock(leave_s, show_seconds=before_window),
             "actual_presence_min": actual_m,
             "actual_presence": fmt(actual_m),
             "required_presence_min": row_required_presence,
@@ -222,7 +249,7 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
             out_rows.append(rec)
             continue
 
-        if out_m <= in_m:
+        if out_s <= in_s:
             rec["status"] = STATUS_RED
             rec["reason"] = "Выход раньше или равен входу — проверить вручную"
             out_rows.append(rec)
@@ -297,6 +324,7 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         "early_required_presence": fmt(required_presence - EARLY_ARRIVAL_REDUCTION_MIN),
         "early_required_net_min": required_net - EARLY_ARRIVAL_REDUCTION_MIN,
         "early_required_net": fmt(required_net - EARLY_ARRIVAL_REDUCTION_MIN),
+        "early_arrival_cutoff": _fmt_clock(early_cutoff_s, show_seconds=True),
         "arrival_window": f"{fmt(settings.arrival_start)}–{fmt(settings.arrival_end)}",
         "arrival_start": fmt(settings.arrival_start),
         "arrival_end": fmt(settings.arrival_end),

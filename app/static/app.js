@@ -155,7 +155,7 @@ function render() {
   parts.push(`обед ${m.lunch}`);
   parts.push(`зачётная норма <b>${m.required_net}</b>`);
   if (m.early_required_net)
-    parts.push(`для прихода до ${m.arrival_start} — <b>${m.early_required_net}</b>`);
+    parts.push(`для прихода до ${m.early_arrival_cutoff || m.arrival_start} — <b>${m.early_required_net}</b>`);
   parts.push(`окно прихода ${m.arrival_window}`);
   $("#meta-line").innerHTML = parts.join(" &nbsp;·&nbsp; ");
 
@@ -218,6 +218,8 @@ function renderRows() {
       let x = a[k], y = b[k];
       if (x === null || x === undefined || x === "") x = -Infinity;
       if (y === null || y === undefined || y === "") y = -Infinity;
+      if (k === "t_in" || k === "t_out" || k === "can_leave")
+        return (clockSeconds(x) - clockSeconds(y)) * state.sortDir;
       if (typeof x === "string" || typeof y === "string")
         return String(x).localeCompare(String(y), "ru") * state.sortDir;
       return (x - y) * state.sortDir;
@@ -248,6 +250,12 @@ function renderRows() {
     tb.appendChild(detail);
   });
   $("#empty").hidden = rows.length > 0;
+}
+
+function clockSeconds(value) {
+  if (typeof value !== "string") return value;
+  const [hours, minutes, seconds = 0] = value.split(":").map(Number);
+  return hours * 3600 + minutes * 60 + seconds;
 }
 
 function esc(v) {

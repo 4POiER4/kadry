@@ -81,22 +81,22 @@ r004 = next(r for r in res["rows"] if r["tab"] == "004")
 check("004 reason has late", "Поздний приход" in r004["reason"], True)
 check("004 can_leave от факта (9:15+9:02)", r004["can_leave"], "18:17")
 
-print("\nРанняя норма Пн–Чт применяется только при входе строго раньше 8:00:")
+print("\nРанняя норма Пн–Чт применяется только при входе строго раньше 07:59:00:")
 early_rows = [
     TITLE, [], HEADER,
-    row("401", "Пришёл 7:59, выполнил раннюю норму",
-        dt.time(7, 59), dt.time(17, 1), "08:16"),
+    row("401", "Пришёл 07:58:59, выполнил раннюю норму",
+        dt.time(7, 58, 59), dt.time(17, 1), "08:16"),
     row("402", "Пришёл ровно 8:00 — обычная норма",
         dt.time(8, 0), dt.time(17, 2), "08:17"),
-    row("403", "Пришёл 7:59, фактического присутствия не хватает минуту",
-        dt.time(7, 59), dt.time(17, 1), "08:15"),
+    row("403", "Пришёл 07:58:59, фактического присутствия не хватает минуту",
+        dt.time(7, 58, 59), dt.time(17, 1), "08:15"),
 ]
 eres = analyze(early_rows, "week")
 erst = {r["tab"]: r for r in eres["rows"]}
 check("401 early flag", erst["401"]["early"], True)
 check("401 early required net", erst["401"]["required_net"], "8:16")
 check("401 early required presence", erst["401"]["required_presence"], "9:01")
-check("401 early can_leave", erst["401"]["can_leave"], "17:01")
+check("401 early can_leave", erst["401"]["can_leave"], "17:01:00")
 check("401 green", erst["401"]["status"], "green")
 check("403 red", erst["403"]["status"], "red")
 check("403 deficit one minute", "0:01" in erst["403"]["reason"], True)
@@ -169,13 +169,37 @@ check("101 can_leave 8:45+7:47 (пятница)", r101["can_leave"], "16:32")
 
 fri_early_rows = [
     TITLE, [], FRI_HEADER,
-    row("104", "Пятница, пришёл 7:59", dt.time(7, 59), dt.time(15, 46), "07:01"),
+    row("104", "Пятница, пришёл 07:58:59", dt.time(7, 58, 59), dt.time(15, 46), "07:01"),
 ]
 fri_early = analyze(fri_early_rows, "auto")["rows"][0]
 check("104 Friday early required net", fri_early["required_net"], "7:01")
 check("104 Friday early required presence", fri_early["required_presence"], "7:46")
-check("104 Friday early can_leave", fri_early["can_leave"], "15:46")
+check("104 Friday early can_leave", fri_early["can_leave"], "15:46:00")
 check("104 Friday early green", fri_early["status"], "green")
+
+print("\nСекунды и граница раннего прихода:")
+for arrival, early, week_leave, fri_leave in [
+    ("07:58:59", True, "17:01:00", "15:46:00"),
+    ("07:59:00", False, "17:02:00", "15:47:00"),
+    ("07:59:18", False, "17:02:18", "15:47:18"),
+    ("07:59:59", False, "17:02:59", "15:47:59"),
+    ("08:00:00", False, "17:02", "15:47"),
+    ("08:00:18", False, "17:02:18", "15:47:18"),
+    ("09:00:18", False, "18:02:18", "16:47:18"),
+]:
+    for mode, leave, early_net, regular_net in [
+        ("week", week_leave, "8:16", "8:17"),
+        ("fri", fri_leave, "7:01", "7:02"),
+    ]:
+        result = analyze([TITLE, [], HEADER, row("510", "Секундная отметка", arrival, "")], mode)
+        record = result["rows"][0]
+        check(f"{mode} {arrival} ранняя норма и уход",
+              (record["early"], record["required_net"], record["can_leave"]),
+              (early, early_net if early else regular_net, leave))
+
+for arrival in (dt.time(7, 59, 18), dt.datetime(2026, 12, 14, 7, 59, 18), (7 * 3600 + 59 * 60 + 18) / 86400):
+    result = analyze([TITLE, [], HEADER, row("511", "Секундная отметка", arrival, "")], "week")
+    check(f"{type(arrival).__name__} сохраняет секунды", result["rows"][0]["can_leave"], "17:02:18")
 
 print("\nСтатистика прихода: включительные границы и пропущенные отметки:")
 arrival_rows = [

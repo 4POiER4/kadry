@@ -44,8 +44,9 @@ function renderStatus(status) {
   if (status.weekday_name) bits.push(status.weekday_name);
   if (status.day_type_label) bits.push(status.day_type_label);
   bits.push(`норма присутствия ${status.required_presence} (обед ${status.lunch} включён)`);
-  if (status.early_required_net && status.arrival_window)
-    bits.push(`для прихода до ${status.arrival_window.split("–")[0]} зачётная норма ${status.early_required_net}`);
+  const earlyCutoff = status.early_arrival_cutoff || status.arrival_window?.split("–")[0];
+  if (status.early_required_net && earlyCutoff)
+    bits.push(`для прихода до ${earlyCutoff} зачётная норма ${status.early_required_net}`);
   if (status.published_at) bits.push(`загружено ${status.published_at}`);
   line.append(bits.join(" · "));
   if (status.report_is_today === false) line.append(" — отчёт не за сегодняшнюю дату");

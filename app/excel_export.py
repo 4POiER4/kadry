@@ -105,7 +105,7 @@ def build_xlsx(payload: dict[str, Any]) -> bytes:
             if font:
                 cellobj.font = font
 
-    widths = [6, 10, 34, 8, 8, 13, 20, 8, 13, 13, 12, 13, 46]
+    widths = [6, 10, 34, 10, 10, 16, 20, 8, 13, 13, 12, 13, 46]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
 

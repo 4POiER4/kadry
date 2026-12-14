@@ -227,6 +227,7 @@ def _report_status_payload(latest: dict | None) -> dict:
         "required_presence": m.get("required_presence"),
         "required_net": m.get("required_net"),
         "early_required_net": m.get("early_required_net"),
+        "early_arrival_cutoff": m.get("early_arrival_cutoff"),
         "lunch": m.get("lunch"),
         "arrival_window": m.get("arrival_window"),
         "report_is_today": report_date == dt.date.today().isoformat() if report_date else m.get("report_is_today"),
