@@ -75,13 +75,18 @@ def _clock_seconds(v: Any) -> int | None:
     return seconds if 0 <= seconds < 86400 else None
 
 
-def _fmt_clock(seconds: int | None, *, show_seconds: bool = False) -> str:
+def _fmt_clock(seconds: int | None, *, exact: bool = False) -> str:
     if seconds is None:
         return ""
     minutes, remainder = divmod(seconds, 60)
-    if show_seconds or remainder:
-        return f"{minutes // 60:02d}:{minutes % 60:02d}:{remainder:02d}"
-    return fmt(minutes)
+    clock = f"{minutes // 60:02d}:{minutes % 60:02d}"
+    return f"{clock}:{remainder:02d}" if exact else clock
+
+
+def _arrival_for_display(in_s: int | None) -> int | None:
+    if in_s is None or in_s < settings.arrival_start * 60:
+        return in_s
+    return ((in_s + 59) // 60) * 60
 
 
 def fmt(minutes: int | None) -> str:
@@ -98,14 +103,9 @@ def fmt_delta(minutes: int | None) -> str:
     return ("+" if minutes >= 0 else "-") + fmt(abs(minutes))
 
 
-def _can_leave(in_s: int, required_presence: int, early_cutoff_s: int) -> int:
-    """Минуту перед началом окна переносим на первую минуту окна."""
-    start_s = settings.arrival_start * 60
-    if early_cutoff_s <= in_s < start_s:
-        base = in_s + 60
-    else:
-        base = max(in_s, start_s)
-    return base + required_presence * 60
+def _can_leave(arrival_s: int, required_presence: int) -> int:
+    """Отсчёт начинается не раньше начала окна прихода."""
+    return max(arrival_s, settings.arrival_start * 60) + required_presence * 60
 
 
 def _resolve_day_type(requested: str, detected: dict[str, Any]) -> tuple[str, str]:
@@ -177,10 +177,11 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         early = in_s is not None and in_s < early_cutoff_s
         row_required_presence = required_presence - (EARLY_ARRIVAL_REDUCTION_MIN if early else 0)
         row_required_net = row_required_presence - lunch
+        shown_arrival_s = _arrival_for_display(in_s)
         leave_s = (
-            _can_leave(in_s, row_required_presence, early_cutoff_s) if in_s is not None else None
+            _can_leave(shown_arrival_s, row_required_presence)
+            if shown_arrival_s is not None else None
         )
-        before_window = in_s is not None and in_s < settings.arrival_start * 60
 
         rec: dict[str, Any] = {
             "row_number": len(out_rows) + 1,
@@ -188,12 +189,14 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
             "name": name,
             "dep": str(cell(row, cols.get("dep")) or "").strip(),
             "pos": str(cell(row, cols.get("pos")) or "").strip(),
-            "t_in": _fmt_clock(in_s),
+            "t_in": _fmt_clock(shown_arrival_s),
             "t_out": _fmt_clock(out_s),
+            "t_in_exact": _fmt_clock(in_s, exact=True),
+            "t_out_exact": _fmt_clock(out_s, exact=True),
             "t_in_min": in_m,
             "t_out_min": out_m,
             "can_leave_min": leave_s // 60 if leave_s is not None else None,
-            "can_leave": _fmt_clock(leave_s, show_seconds=before_window),
+            "can_leave": _fmt_clock(leave_s),
             "actual_presence_min": actual_m,
             "actual_presence": fmt(actual_m),
             "required_presence_min": row_required_presence,
@@ -324,7 +327,7 @@ def analyze(rows: list[list[Any]], day_type_request: str = "auto") -> dict[str, 
         "early_required_presence": fmt(required_presence - EARLY_ARRIVAL_REDUCTION_MIN),
         "early_required_net_min": required_net - EARLY_ARRIVAL_REDUCTION_MIN,
         "early_required_net": fmt(required_net - EARLY_ARRIVAL_REDUCTION_MIN),
-        "early_arrival_cutoff": _fmt_clock(early_cutoff_s, show_seconds=True),
+        "early_arrival_cutoff": _fmt_clock(early_cutoff_s),
         "arrival_window": f"{fmt(settings.arrival_start)}–{fmt(settings.arrival_end)}",
         "arrival_start": fmt(settings.arrival_start),
         "arrival_end": fmt(settings.arrival_end),

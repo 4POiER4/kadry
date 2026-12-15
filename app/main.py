@@ -128,6 +128,30 @@ async def _analyze_upload(file: UploadFile, day_type: str) -> dict:
     return result
 
 
+def _hr_report(result: dict) -> dict:
+    rows = []
+    for source in result.get("rows", []):
+        row = dict(source)
+        for key in ("t_in", "t_out"):
+            exact = row.pop(f"{key}_exact", "")
+            # An older stored report may not contain the original seconds.
+            if exact:
+                row[key] = exact
+        leave = row.get("can_leave", "")
+        if re.fullmatch(r"\d{1,2}:\d{2}", leave or ""):
+            row["can_leave"] = f"{leave}:00"
+        rows.append(row)
+    return {"meta": result.get("meta", {}), "rows": rows}
+
+
+def _employee_clock(value: str) -> str:
+    """Never expose seconds, even if the cached report predates minute display."""
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})(?::\d{2})?", value or "")
+    if not match:
+        return ""
+    return f"{int(match[1]):02d}:{match[2]}"
+
+
 def _stored_payload(result: dict, file: UploadFile, request: Request) -> dict:
     return {
         "meta": result["meta"],
@@ -148,7 +172,7 @@ async def api_process(
     _require(request)
     result = await _analyze_upload(file, day_type)
     set_latest(_stored_payload(result, file, request))
-    return JSONResponse(result)
+    return JSONResponse(_hr_report(result))
 
 
 @app.post("/api/private/process")
@@ -160,7 +184,7 @@ async def api_private_process(
     _require(request)
     result = await _analyze_upload(file, day_type)
     set_private_latest(_stored_payload(result, file, request))
-    return JSONResponse(result)
+    return JSONResponse(_hr_report(result))
 
 
 @app.post("/api/export")
@@ -185,7 +209,7 @@ def api_latest(request: Request):
     latest = get_latest()
     if not latest:
         raise HTTPException(status_code=404, detail="Нет обработанных данных")
-    return {"meta": latest.get("meta", {}), "rows": latest.get("rows", [])}
+    return _hr_report(latest)
 
 
 @app.get("/api/private/latest")
@@ -194,7 +218,7 @@ def api_private_latest(request: Request):
     latest = get_private_latest()
     if not latest:
         raise HTTPException(status_code=404, detail="Нет обработанных данных")
-    return {"meta": latest.get("meta", {}), "rows": latest.get("rows", [])}
+    return _hr_report(latest)
 
 
 @app.post("/api/clear")
@@ -227,7 +251,7 @@ def _report_status_payload(latest: dict | None) -> dict:
         "required_presence": m.get("required_presence"),
         "required_net": m.get("required_net"),
         "early_required_net": m.get("early_required_net"),
-        "early_arrival_cutoff": m.get("early_arrival_cutoff"),
+        "early_arrival_cutoff": _employee_clock(m.get("early_arrival_cutoff")),
         "lunch": m.get("lunch"),
         "arrival_window": m.get("arrival_window"),
         "report_is_today": report_date == dt.date.today().isoformat() if report_date else m.get("report_is_today"),
@@ -269,9 +293,9 @@ def api_lookup(q: str = ""):
                 {
                     "name": r.get("name", ""),
                     "tab": r.get("tab", ""),
-                    "t_in": r.get("t_in", ""),
-                    "t_out": r.get("t_out", ""),
-                    "can_leave": r.get("can_leave", ""),
+                    "t_in": _employee_clock(r.get("t_in", "")),
+                    "t_out": _employee_clock(r.get("t_out", "")),
+                    "can_leave": _employee_clock(r.get("can_leave", "")),
                     "actual_presence": r.get("actual_presence", ""),
                     "required_net": r.get("required_net", ""),
                     "status": r.get("status", ""),
@@ -385,9 +409,9 @@ def api_portal_me(request: Request, identity: dict = Body(...)):
     return {
         "state": "ok",
         "report_date": report_date,
-        "t_in": employee.get("t_in", ""),
-        "t_out": employee.get("t_out", ""),
-        "can_leave": employee.get("can_leave", ""),
+        "t_in": _employee_clock(employee.get("t_in", "")),
+        "t_out": _employee_clock(employee.get("t_out", "")),
+        "can_leave": _employee_clock(employee.get("can_leave", "")),
         "status": employee.get("status", ""),
     }
 

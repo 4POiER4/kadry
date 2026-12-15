@@ -96,7 +96,7 @@ erst = {r["tab"]: r for r in eres["rows"]}
 check("401 early flag", erst["401"]["early"], True)
 check("401 early required net", erst["401"]["required_net"], "8:16")
 check("401 early required presence", erst["401"]["required_presence"], "9:01")
-check("401 early can_leave", erst["401"]["can_leave"], "17:01:00")
+check("401 early can_leave", erst["401"]["can_leave"], "17:01")
 check("401 green", erst["401"]["status"], "green")
 check("403 red", erst["403"]["status"], "red")
 check("403 deficit one minute", "0:01" in erst["403"]["reason"], True)
@@ -174,18 +174,20 @@ fri_early_rows = [
 fri_early = analyze(fri_early_rows, "auto")["rows"][0]
 check("104 Friday early required net", fri_early["required_net"], "7:01")
 check("104 Friday early required presence", fri_early["required_presence"], "7:46")
-check("104 Friday early can_leave", fri_early["can_leave"], "15:46:00")
+check("104 Friday early can_leave", fri_early["can_leave"], "15:46")
 check("104 Friday early green", fri_early["status"], "green")
 
 print("\nСекунды и граница раннего прихода:")
-for arrival, early, week_leave, fri_leave in [
-    ("07:58:59", True, "17:01:00", "15:46:00"),
-    ("07:59:00", False, "17:02:00", "15:47:00"),
-    ("07:59:18", False, "17:02:18", "15:47:18"),
-    ("07:59:59", False, "17:02:59", "15:47:59"),
-    ("08:00:00", False, "17:02", "15:47"),
-    ("08:00:18", False, "17:02:18", "15:47:18"),
-    ("09:00:18", False, "18:02:18", "16:47:18"),
+for arrival, shown_arrival, early, week_leave, fri_leave in [
+    ("07:58:10", "07:58", True, "17:01", "15:46"),
+    ("07:58:59", "07:58", True, "17:01", "15:46"),
+    ("07:59:00", "07:59", False, "17:02", "15:47"),
+    ("07:59:18", "07:59", False, "17:02", "15:47"),
+    ("07:59:59", "07:59", False, "17:02", "15:47"),
+    ("08:00:00", "08:00", False, "17:02", "15:47"),
+    ("08:00:18", "08:01", False, "17:03", "15:48"),
+    ("08:10:15", "08:11", False, "17:13", "15:58"),
+    ("09:00:18", "09:01", False, "18:03", "16:48"),
 ]:
     for mode, leave, early_net, regular_net in [
         ("week", week_leave, "8:16", "8:17"),
@@ -194,12 +196,21 @@ for arrival, early, week_leave, fri_leave in [
         result = analyze([TITLE, [], HEADER, row("510", "Секундная отметка", arrival, "")], mode)
         record = result["rows"][0]
         check(f"{mode} {arrival} ранняя норма и уход",
-              (record["early"], record["required_net"], record["can_leave"]),
-              (early, early_net if early else regular_net, leave))
+              (record["t_in"], record["early"], record["required_net"], record["can_leave"]),
+              (shown_arrival, early, early_net if early else regular_net, leave))
 
-for arrival in (dt.time(7, 59, 18), dt.datetime(2026, 12, 14, 7, 59, 18), (7 * 3600 + 59 * 60 + 18) / 86400):
+for arrival in (dt.time(8, 10, 15), dt.datetime(2026, 12, 14, 8, 10, 15), (8 * 3600 + 10 * 60 + 15) / 86400):
     result = analyze([TITLE, [], HEADER, row("511", "Секундная отметка", arrival, "")], "week")
-    check(f"{type(arrival).__name__} сохраняет секунды", result["rows"][0]["can_leave"], "17:02:18")
+    check(f"{type(arrival).__name__}: округление входа вверх",
+          (result["rows"][0]["t_in"], result["rows"][0]["can_leave"]), ("08:11", "17:13"))
+
+print("\nПубличное время по минутам, фактические отметки для кадров:")
+precise = analyze([TITLE, [], HEADER, row("999", "Тестовый сотрудник", "08:10:15", "17:14:23")], "week")["rows"][0]
+check("отображение для сотрудников",
+      (precise["t_in"], precise["t_out"], precise["can_leave"]),
+      ("08:11", "17:14", "17:13"))
+check("точные отметки для кадров", (precise["t_in_exact"], precise["t_out_exact"]),
+      ("08:10:15", "17:14:23"))
 
 print("\nСтатистика прихода: включительные границы и пропущенные отметки:")
 arrival_rows = [

@@ -148,10 +148,16 @@ function render(matches, truncated) {
     node.querySelector(".rc-name").textContent = m.name || "—";
     node.querySelector(".rc-tab").textContent = m.tab ? "таб. № " + m.tab : "";
 
-    const st = STATUS[m.status] || STATUS.nodata;
+    const st = m.late ? STATUS.red : (
+      m.status === "red" ? null : STATUS[m.status] || STATUS.nodata
+    );
     const chip = node.querySelector(".chip");
-    chip.textContent = st.label;
-    chip.classList.add(st.cls);
+    if (st) {
+      chip.textContent = st.label;
+      chip.classList.add(st.cls);
+    } else {
+      chip.hidden = true;
+    }
 
     node.querySelector(".rc-in").textContent = m.t_in || "—";
     node.querySelector(".rc-presence").textContent = m.actual_presence || "—";
@@ -168,8 +174,14 @@ function render(matches, truncated) {
     }
 
     const reason = node.querySelector(".rc-reason");
-    let txt = m.reason || "";
-    if (m.status === "green" && m.t_out) txt = `Ушли в ${m.t_out}. ${txt}`;
+    let txt = "";
+    if (m.late) {
+      txt = (m.reason || "").split(";").find((part) =>
+        part.trim().startsWith("Поздний приход")
+      )?.trim() || "Зафиксирован поздний приход.";
+    } else if (m.status === "green" && m.t_out) {
+      txt = `Ушли в ${m.t_out}.`;
+    }
     reason.textContent = txt;
     reason.hidden = !txt;
 
